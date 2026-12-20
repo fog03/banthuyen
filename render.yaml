@@ -1,0 +1,24 @@
+# Temporary Naval Front deployment. Review the Free plans in Render before deploying.
+services:
+  - type: web
+    name: naval-front-play
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
+    envVars:
+      - key: NF_APP_SEED
+        generateValue: true
+      - key: REVERB_APP_SECRET
+        generateValue: true
+      - key: DB_URL
+        fromDatabase:
+          name: naval-front-matches
+          property: connectionString
+
+databases:
+  - name: naval-front-matches
+    region: singapore
+    plan: free
+    ipAllowList: []

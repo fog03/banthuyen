@@ -1,0 +1,56 @@
+worker_processes 1;
+pid /tmp/naval-nginx.pid;
+error_log stderr warn;
+events { worker_connections 512; }
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    client_body_temp_path /tmp/naval-body;
+    proxy_temp_path /tmp/naval-proxy;
+    fastcgi_temp_path /tmp/naval-fastcgi;
+    uwsgi_temp_path /tmp/naval-uwsgi;
+    scgi_temp_path /tmp/naval-scgi;
+    access_log off;
+    server_tokens off;
+    gzip on;
+    gzip_types text/css application/javascript text/javascript image/svg+xml;
+    server {
+        listen 0.0.0.0:$PORT;
+        server_name _;
+        root /srv/naval/public;
+        client_max_body_size 64k;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy same-origin always;
+
+        location /build/assets/ {
+            try_files $uri =404;
+            expires 1y;
+        }
+        location = /anchor.svg { expires 1d; }
+        location ^~ /app/ {
+            if ($http_upgrade !~* ^websocket$) { return 400; }
+            proxy_pass http://127.0.0.1:8091;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_read_timeout 120s;
+            proxy_send_timeout 120s;
+            proxy_buffering off;
+        }
+        location ^~ /apps/ { return 404; }
+        location ~ (/\.|\.php(?:/|$)) { return 404; }
+        location / {
+            include /etc/nginx/fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME /srv/naval/public/index.php;
+            fastcgi_param SCRIPT_NAME /index.php;
+            fastcgi_param HTTPS on;
+            fastcgi_param SERVER_PORT 443;
+            fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+            fastcgi_param HTTP_PROXY "";
+            fastcgi_pass 127.0.0.1:9000;
+        }
+    }
+}

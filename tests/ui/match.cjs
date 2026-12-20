@@ -1,0 +1,67 @@
+const {start,shot,launch,host}=require('./preview.cjs')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const b=await launch(),pages=[]
+ try{
+ const [a,m,c]=await Promise.all([start(b),start(b,390,844),start(b,1280,720)])
+ pages.push(a,m,c)
+ await a.getByText('Tạo phòng',{exact:true}).click()
+ await a.locator('.panel input').fill('Biên đội Hải Phong')
+ for (let text of ['1 VS 1 VS 1','Chiến thuật','Riêng tư'])await a.locator('.panel').getByText(text,{exact:true}).click()
+ await a.locator('.panel .cta').click()
+ const code=await a.locator('.invite code').innerText()
+ console.log('room',code)
+ await m.goto(host+'/join/'+code)
+ assert.equal(await m.locator('.code-row input').inputValue(),code)
+ await m.locator('.code-row .cta').click()
+ await m.waitForSelector('.lobby')
+ await c.getByText('Tham gia phòng',{exact:true}).click()
+ await c.locator('.code-row input').fill(code)
+ await c.locator('.code-row .cta').click()
+ await a.locator('.seat').nth(2).waitFor()
+ await c.locator('.orders select').count().then(n=>assert.equal(n,0))
+ await a.locator('.orders select').selectOption('1')
+ await a.waitForTimeout(450)
+ await m.locator('.compose input').fill('Đã vào vị trí!')
+ await m.locator('.compose input').press('Enter')
+ await a.getByText(/Đã vào vị trí/).waitFor()
+ for (const [i,p] of pages.entries())await p.locator('.orders .portraits button').nth([1,3,2][i]).click()
+ await shot(a,'lobby'); await shot(m,'lobby-mobile')
+ await Promise.all(pages.map(p=>p.locator('.deploy .cta').first().click()))
+ await a.waitForSelector('.chart-cell')
+ await shot(a,'placement');await shot(m,'placement-mobile')
+ await Promise.all(pages.map(p=>p.locator('.ready').click()))
+ await a.locator('.start').click()
+ await Promise.all(pages.map(p=>p.waitForSelector('.battle')))
+ await m.reload()
+ await m.waitForSelector('.battle')
+ await a.waitForTimeout(700)
+ assert.equal(await a.locator('.zone').count(),3)
+ assert.equal(await m.locator('.zone:visible').count(),1)
+ for(let i=0;i<3;i++){
+   const who=(await Promise.all(pages.map(p=>p.locator('.ticker.mine').count()))).indexOf(1)
+   assert.notEqual(who,-1)
+   const p=pages[who]
+   if(p===a)await p.locator('.skill').click()
+   await p.locator('.zone:not(:first-child):visible').last().locator('[data-cell="'+(41+i)+'"]').click()
+   await p.locator('.fire').click()
+   await p.waitForTimeout(550)
+ }
+ await shot(a,'battle');await shot(m,'battle-mobile');await shot(c,'battle-small')
+ for(const p of [c,m]){
+    await p.locator('.retreat').click()
+    await p.locator('.danger').click()
+    await p.waitForSelector('.home')
+ }
+ await a.waitForSelector('.results')
+ await shot(a,'victory')
+ await a.locator('.results .secondary').click()
+ await a.waitForSelector('.home')
+ await a.getByText('Lịch sử trận đấu').click()
+ await a.locator('.panel .list-row').waitFor()
+ console.log('Browser FFA OK',await a.locator('.panel .list-row').innerText())
+ } catch(e){
+ for(const [i,p] of pages.entries()){console.log((await p.locator('body').innerText()).slice(-480));await shot(p,'fail'+i)}
+ throw e
+ } finally {await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
